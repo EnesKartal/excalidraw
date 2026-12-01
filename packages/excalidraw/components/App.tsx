@@ -345,6 +345,10 @@ import {
   Hyperlink,
 } from "../components/hyperlink/Hyperlink";
 
+import {
+  convertElementTypePopupAtom,
+  getConversionTypeFromElements,
+} from "../convertElementType";
 import { editorJotaiStore, type WritableAtom } from "../editor-jotai";
 import { ImageSceneDataError } from "../errors";
 import {
@@ -389,9 +393,9 @@ import {
   selectGroupsForSelectedElements,
 } from "../scene/selection";
 
+import { TOGGLE_TOOLS } from "../tools";
+
 import ConvertElementTypePopup, {
-  getConversionTypeFromElements,
-  convertElementTypePopupAtom,
   convertElementTypes,
 } from "./ConvertElementTypePopup";
 
@@ -432,7 +436,7 @@ import { CursorHint, CursorHints } from "./CursorHint";
 import { MagicIcon, copyIcon, fullscreenIcon } from "./icons";
 import { AppStateObserver, type OnStateChange } from "./AppStateObserver";
 
-import { findShapeByKey, TOGGLE_TOOLS } from "./Tools";
+import { findShapeByKey } from "./Tools";
 
 import UnlockPopup from "./UnlockPopup";
 
