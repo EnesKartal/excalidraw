@@ -94,7 +94,6 @@ const lastUsedPaletteItem = atom<PaletteItem | null>(null);
 const SELECTION_COMMANDS = new Set<BuiltinActionName>([
   "cut",
   "copy",
-  "deleteSelectedElements",
   "copyStyles",
   "pasteStyles",
   "bringToFront",
