@@ -1987,6 +1987,17 @@ export const frameToolIcon = createIcon(
   tablerIconProps,
 );
 
+export const stickyNoteToolIcon = createIcon(
+  <g strokeWidth={1.5}>
+    <path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+    <path d="M6 4h12a2 2 0 0 1 2 2v9l-5 5h-9a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2z"></path>
+    <path d="M14 20v-4a2 2 0 0 1 2 -2h4"></path>
+    <path d="M8 9h8"></path>
+    <path d="M8 13h5"></path>
+  </g>,
+  tablerIconProps,
+);
+
 export const mermaidLogoIcon = createIcon(
   <path
     fill="currentColor"
@@ -2323,6 +2334,16 @@ export const magnetIcon = createIcon(
   tablerIconProps,
 );
 
+export const minimapIcon = createIcon(
+  <g strokeWidth={1.25}>
+    <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+    <path d="M3 7l6 -3l6 3l6 -3v13l-6 3l-6 -3l-6 3v-13" />
+    <path d="M9 4v13" />
+    <path d="M15 7v13" />
+  </g>,
+  tablerIconProps,
+);
+
 export const coffeeIcon = createIcon(
   <g strokeWidth={1.25}>
     <path stroke="none" d="M0 0h24v24H0z" fill="none" />
@@ -2577,6 +2598,23 @@ export const settingsIcon = createIcon(
     <path d="M17 18m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />
     <path d="M4 18l11 0" />
     <path d="M19 18l1 0" />
+  </g>,
+  tablerIconProps,
+);
+
+// tabler-icons: drag-drop
+export const DragDropIcon = createIcon(
+  <g strokeWidth="1.5">
+    <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+    <path d="M19 11v-2a2 2 0 0 0 -2 -2h-8a2 2 0 0 0 -2 2v8a2 2 0 0 0 2 2h2" />
+    <path d="M13 13l9 3l-4 2l-2 4l-3 -9" />
+    <path d="M3 3l0 .01" />
+    <path d="M7 3l0 .01" />
+    <path d="M11 3l0 .01" />
+    <path d="M15 3l0 .01" />
+    <path d="M3 7l0 .01" />
+    <path d="M3 11l0 .01" />
+    <path d="M3 15l0 .01" />
   </g>,
   tablerIconProps,
 );

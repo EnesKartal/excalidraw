@@ -5,7 +5,7 @@ import { EVENT, KEYS, cloneJSON } from "@excalidraw/common";
 
 import { deepCopyElement } from "@excalidraw/element";
 
-import { CaptureUpdateAction } from "@excalidraw/element";
+import { CaptureUpdateAction } from "@excalidraw/history";
 
 import type {
   ElementsMap,
@@ -15,7 +15,7 @@ import type {
 
 import type { Scene } from "@excalidraw/element";
 
-import { useApp, useExcalidrawSetAppState } from "../App";
+import { useApp, useExcalidrawSetAppState } from "../App.context";
 import { InlineIcon } from "../InlineIcon";
 
 import { SMALLEST_DELTA } from "./utils";
@@ -128,7 +128,10 @@ const StatsDragInput = <
     stateRef.current.updatePending = false;
 
     const parsed = Number(updatedValue);
-    if (isNaN(parsed)) {
+    // Number.isFinite also rejects "Infinity"/"1e999", which `isNaN` lets
+    // through — non-finite values corrupt element geometry (NaN/Infinity
+    // don't survive the JSON round-trip on save)
+    if (!Number.isFinite(parsed)) {
       setInputValue(value.toString());
       return;
     }
@@ -143,11 +146,20 @@ const StatsDragInput = <
     // reason: idempotent to avoid unnecessary
     if (isNaN(original) || Math.abs(rounded - original) >= SMALLEST_DELTA) {
       stateRef.current.lastUpdatedValue = updatedValue;
+      // a real snapshot (copies), like the pointer-drag path builds: the
+      // callbacks derive gesture-start values from it — e.g. a sticky note's
+      // width and its label's font ceiling — and the live map would already
+      // carry the change they apply. A typed value is applied once, so the
+      // scene at this point still is the original.
+      const originalElementsMap: ElementsMap = new Map();
+      for (const element of app.scene.getNonDeletedElements()) {
+        originalElementsMap.set(element.id, deepCopyElement(element));
+      }
       dragInputCallback({
         accumulatedChange: 0,
         instantChange: 0,
         originalElements: elements,
-        originalElementsMap: app.scene.getNonDeletedElementsMap(),
+        originalElementsMap,
         shouldKeepAspectRatio: shouldKeepAspectRatio!!,
         shouldChangeByStepSize: false,
         scene,

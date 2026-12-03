@@ -6,6 +6,7 @@ import {
   DEFAULT_SIDEBAR,
   EVENT,
   KEYS,
+  arrayToMap,
   isWritableElement,
 } from "@excalidraw/common";
 
@@ -35,7 +36,7 @@ import {
   useAppProps,
   useExcalidrawActionManager,
   useExcalidrawSetAppState,
-} from "../App";
+} from "../App.context";
 import { Dialog } from "../Dialog";
 import { InlineIcon } from "../InlineIcon";
 import { TextField } from "../TextField";
@@ -74,6 +75,8 @@ import {
 import * as defaultItems from "./defaultCommandPaletteItems";
 import "./CommandPalette.scss";
 
+import { DEFAULT_CATEGORIES } from "./categories";
+
 import type { CommandPaletteItem } from "./types";
 import type { ToolbarToolType } from "../Tools";
 import type { AppProps, AppState, LibraryItem, UIAppState } from "../../types";
@@ -82,16 +85,6 @@ import type { TranslationKeys } from "../../i18n";
 import type { Action } from "../../actions/types";
 
 const lastUsedPaletteItem = atom<CommandPaletteItem | null>(null);
-
-export const DEFAULT_CATEGORIES = {
-  app: "App",
-  export: "Export",
-  tools: "Tools",
-  editor: "Editor",
-  elements: "Elements",
-  links: "Links",
-  library: "Library",
-};
 
 const getCategoryOrder = (category: string) => {
   switch (category) {
@@ -313,6 +306,7 @@ function CommandPaletteInner({
         actionManager.actions.copy,
         actionManager.actions.deleteSelectedElements,
         actionManager.actions.wrapSelectionInFrame,
+        actionManager.actions.toggleWrap,
         actionManager.actions.copyStyles,
         actionManager.actions.pasteStyles,
         actionManager.actions.bringToFront,
@@ -366,7 +360,9 @@ function CommandPaletteInner({
         actionManager.actions.zenMode,
         actionManager.actions.viewMode,
         actionManager.actions.gridMode,
+        actionManager.actions.minimap,
         actionManager.actions.objectsSnapMode,
+        actionManager.actions.showHints,
         actionManager.actions.toggleShortcuts,
         actionManager.actions.selectAll,
         actionManager.actions.toggleElementLock,
@@ -486,7 +482,11 @@ function CommandPaletteInner({
             const selectedElements = getSelectedElements(elements, appState);
             return (
               selectedElements.length > 0 &&
-              canChangeBackgroundColor(appState, selectedElements)
+              canChangeBackgroundColor(
+                appState,
+                selectedElements,
+                arrayToMap(elements),
+              )
             );
           },
           perform: () => {

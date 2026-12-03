@@ -12,13 +12,27 @@ import {
   THEME,
   DEFAULT_GRID_STEP,
   isTestEnv,
+  DEFAULT_STICKY_NOTE_BG,
 } from "@excalidraw/common";
 
-import type { AppState, NormalizedZoomValue } from "./types";
+import type {
+  ActiveTool,
+  AppProps,
+  AppState,
+  InputDevice,
+  NormalizedZoomValue,
+  ToolType,
+} from "./types";
 
-const defaultExportScale = EXPORT_SCALES.includes(devicePixelRatio)
-  ? devicePixelRatio
-  : 1;
+/**
+ * Resolved lazily rather than at module scope: this module is pulled in by the
+ * export pipeline, which must be importable outside a browser realm.
+ */
+const getDefaultExportScale = () => {
+  const devicePixelRatio =
+    typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
+  return EXPORT_SCALES.includes(devicePixelRatio) ? devicePixelRatio : 1;
+};
 
 export const getDefaultAppState = (): Omit<
   AppState,
@@ -38,6 +52,8 @@ export const getDefaultAppState = (): Omit<
     currentItemStrokeVariability: "constant",
     currentItemStartArrowhead: null,
     currentItemStrokeColor: DEFAULT_ELEMENT_PROPS.strokeColor,
+    currentItemStickynoteStrokeColor: DEFAULT_ELEMENT_PROPS.strokeColor,
+    currentItemStickynoteBackgroundColor: DEFAULT_STICKY_NOTE_BG,
     currentItemRoundness: isTestEnv() ? "sharp" : "round",
     currentItemArrowType: ARROW_TYPE.round,
     currentItemStrokeStyle: DEFAULT_ELEMENT_PROPS.strokeStyle,
@@ -64,7 +80,7 @@ export const getDefaultAppState = (): Omit<
     penDetected: false,
     errorMessage: null,
     exportBackground: true,
-    exportScale: defaultExportScale,
+    exportScale: getDefaultExportScale(),
     exportEmbedScene: false,
     exportWithDarkMode: false,
     fileHandle: null,
@@ -74,11 +90,15 @@ export const getDefaultAppState = (): Omit<
     isBindingEnabled: true,
     bindingPreference: "enabled",
     isMidpointSnappingEnabled: true,
+    showHints: true,
+    splitOnPaste: false,
+    inputDevice: "auto",
     defaultSidebarDockedPreference: false,
     isLoading: false,
     isResizing: false,
     isRotating: false,
     lastPointerDownWith: "mouse",
+    minimapEnabled: false,
     multiElement: null,
     name: null,
     contextMenu: null,
@@ -103,7 +123,7 @@ export const getDefaultAppState = (): Omit<
       panels: STATS_PANELS.generalStats | STATS_PANELS.elementProperties,
     },
     suggestedBinding: null,
-    hoveredArrowTextAnchor: null,
+    textToolHover: null,
     frameRendering: { enabled: true, clip: true, name: true, outline: true },
     frameToHighlight: null,
     editingFrame: null,
@@ -134,7 +154,10 @@ export const getDefaultAppState = (): Omit<
       elementStroke: null,
       elementBackground: null,
       bucketFill: null,
+      stickyNoteStroke: null,
+      stickyNoteBackground: null,
     },
+    fontTopPicks: null,
   };
 };
 
@@ -181,6 +204,16 @@ const APP_STATE_STORAGE_CONF = (<
   },
   currentItemStartArrowhead: { browser: true, export: false, server: false },
   currentItemStrokeColor: { browser: true, export: false, server: false },
+  currentItemStickynoteStrokeColor: {
+    browser: true,
+    export: false,
+    server: false,
+  },
+  currentItemStickynoteBackgroundColor: {
+    browser: true,
+    export: false,
+    server: false,
+  },
   currentItemStrokeStyle: { browser: true, export: false, server: false },
   currentItemStrokeWidthKey: { browser: true, export: false, server: false },
   currentItemTextAlign: { browser: true, export: false, server: false },
@@ -208,6 +241,9 @@ const APP_STATE_STORAGE_CONF = (<
   boxSelectionMode: { browser: true, export: false, server: false },
   bindingPreference: { browser: true, export: false, server: false },
   isMidpointSnappingEnabled: { browser: true, export: false, server: false },
+  showHints: { browser: true, export: false, server: false },
+  splitOnPaste: { browser: true, export: false, server: false },
+  inputDevice: { browser: true, export: false, server: false },
   defaultSidebarDockedPreference: {
     browser: true,
     export: false,
@@ -217,6 +253,7 @@ const APP_STATE_STORAGE_CONF = (<
   isResizing: { browser: false, export: false, server: false },
   isRotating: { browser: false, export: false, server: false },
   lastPointerDownWith: { browser: true, export: false, server: false },
+  minimapEnabled: { browser: true, export: false, server: false },
   multiElement: { browser: false, export: false, server: false },
   name: { browser: true, export: false, server: false },
   offsetLeft: { browser: false, export: false, server: false },
@@ -244,7 +281,7 @@ const APP_STATE_STORAGE_CONF = (<
   shouldCacheIgnoreZoom: { browser: true, export: false, server: false },
   stats: { browser: true, export: false, server: false },
   suggestedBinding: { browser: false, export: false, server: false },
-  hoveredArrowTextAnchor: { browser: false, export: false, server: false },
+  textToolHover: { browser: false, export: false, server: false },
   frameRendering: { browser: false, export: false, server: false },
   frameToHighlight: { browser: false, export: false, server: false },
   editingFrame: { browser: false, export: false, server: false },
@@ -267,6 +304,7 @@ const APP_STATE_STORAGE_CONF = (<
   activeLockedId: { browser: false, export: false, server: false },
   bindMode: { browser: true, export: false, server: false },
   colorTopPicks: { browser: true, export: false, server: false },
+  fontTopPicks: { browser: true, export: false, server: false },
 });
 
 const _clearAppStateForStorage = <
@@ -317,4 +355,75 @@ export const isHandToolActive = ({
   activeTool: AppState["activeTool"];
 }) => {
   return activeTool.type === "hand";
+};
+
+/**
+ * The device the wheel mappings follow for the given preference.
+ *
+ * `auto` is meant to detect the device from the wheel events themselves
+ * (line vs. pixel delta modes, whole vs. fractional deltas, one vs. two axes
+ * moving, event cadence and momentum tails). That is not implemented yet, so
+ * it resolves to `trackpad` — the mapping the editor has always had, and the
+ * default to keep until detection exists.
+ */
+export const resolveInputDevice = (
+  inputDevice: InputDevice,
+): Exclude<InputDevice, "auto"> =>
+  inputDevice === "auto" ? "trackpad" : inputDevice;
+
+export const DEFAULT_UI_OPTIONS: AppProps["UIOptions"] = {
+  canvasActions: {
+    changeViewBackgroundColor: true,
+    clearCanvas: true,
+    export: { saveFileToDisk: true },
+    loadScene: true,
+    saveToActiveFile: true,
+    toggleTheme: null,
+    saveAsImage: true,
+  },
+  tools: {
+    image: true,
+  },
+};
+
+export const DEFAULT_IMAGE_OPTIONS: AppProps["imageOptions"] = {
+  maxWidthOrHeight: 1440,
+  maxFileSizeBytes: 4 * 1024 * 1024,
+};
+
+export const isSelectionLikeTool = (type: ToolType | "custom") => {
+  return type === "selection" || type === "lasso";
+};
+
+export const updateActiveTool = (
+  appState: Pick<AppState, "activeTool">,
+  data: ((
+    | {
+        type: ToolType;
+      }
+    | { type: "custom"; customType: string }
+  ) & { locked?: boolean; fromSelection?: boolean }) & {
+    lastActiveTool?: ActiveTool | null;
+  },
+): AppState["activeTool"] => {
+  if (data.type === "custom") {
+    return {
+      ...appState.activeTool,
+      type: "custom",
+      customType: data.customType,
+      locked: data.locked ?? appState.activeTool.locked,
+    };
+  }
+
+  return {
+    ...appState.activeTool,
+    lastActiveTool:
+      data.lastActiveTool === undefined
+        ? appState.activeTool.lastActiveTool
+        : data.lastActiveTool,
+    type: data.type,
+    customType: null,
+    locked: data.locked ?? appState.activeTool.locked,
+    fromSelection: data.fromSelection ?? false,
+  };
 };

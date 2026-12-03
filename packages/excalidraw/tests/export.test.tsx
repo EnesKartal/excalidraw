@@ -1,19 +1,18 @@
 import React from "react";
 
-import { SVG_NS } from "@excalidraw/common";
+import { MIME_TYPES, SVG_NS } from "@excalidraw/common";
 
-import type { FileId } from "@excalidraw/element/types";
+import type { FileId, FractionalIndex } from "@excalidraw/element/types";
 
 import { getDefaultAppState } from "../appState";
+import * as clipboardModule from "../clipboard";
+import { exportCanvas, prepareElementsForExport } from "../data";
 import { getDataURL } from "../data/blob";
 import { encodePngMetadata } from "../data/image";
 import { serializeAsJSON } from "../data/json";
 import { Excalidraw } from "../index";
-import {
-  decodeSvgBase64Payload,
-  encodeSvgBase64Payload,
-  exportToSvg,
-} from "../scene/export";
+import { encodeSvgBase64Payload, exportScene } from "../scene/export";
+import { decodeSvgBase64Payload } from "../data/encode";
 
 import { API } from "./helpers/api";
 import { render, waitFor } from "./test-utils";
@@ -26,6 +25,9 @@ const testElements = [
       type: "text",
       id: "A",
       text: "😀",
+      // a valid index, as in a real scene (restoring on export would
+      // otherwise re-index it, bumping its version with a random nonce)
+      index: "a0" as FractionalIndex,
     }),
     // can't get jsdom text measurement to work so this is a temp hack
     // to ensure the element isn't stripped as invisible
@@ -82,12 +84,74 @@ describe("export", () => {
     ]);
   });
 
+  it("decodes an SVG payload padded with whitespace", async () => {
+    const metadataElement = document.createElementNS(SVG_NS, "metadata");
+
+    encodeSvgBase64Payload({
+      metadataElement,
+      payload: serializeAsJSON(testElements, h.state, {}, "local"),
+    });
+
+    const svg = metadataElement.innerHTML
+      .replace("<!-- payload-start -->", "<!-- payload-start -->\n  ")
+      .replace("<!-- payload-end -->", " \n<!-- payload-end -->");
+
+    expect(JSON.parse(decodeSvgBase64Payload({ svg })).elements).toEqual([
+      expect.objectContaining({ type: "text", text: "😀" }),
+    ]);
+  });
+
+  it("rejects malformed SVG payloads in linear time", () => {
+    const whitespace = " ".repeat(200_000);
+    const prefix = `<!-- payload-type:${MIME_TYPES.excalidraw} --><!-- payload-start -->`;
+
+    const start = performance.now();
+    for (const svg of [
+      `${prefix}${whitespace}`,
+      `${prefix}a${whitespace}`,
+      `${prefix}${whitespace}<!-- payload-end -->`,
+    ]) {
+      expect(() => decodeSvgBase64Payload({ svg })).toThrow("INVALID");
+    }
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it("exports SVG at the export scale", async () => {
+    const copySpy = vi
+      .spyOn(clipboardModule, "copyTextToSystemClipboard")
+      .mockResolvedValue();
+    const exportedWidthAt = async (exportScale: number) => {
+      const appState = { ...h.state, exportScale };
+      const { exportedElements } = prepareElementsForExport(
+        testElements,
+        appState,
+        false,
+      );
+      await exportCanvas(
+        "clipboard-svg",
+        exportedElements,
+        appState,
+        {},
+        { exportingFrame: null },
+      );
+      const svg = copySpy.mock.lastCall![0] as string;
+      return Number(/<svg[^>]* width="([\d.]+)"/.exec(svg)![1]);
+    };
+
+    expect(await exportedWidthAt(2)).toBe((await exportedWidthAt(1)) * 2);
+    copySpy.mockRestore();
+  });
+
   it("export svg-embedded scene", async () => {
-    const svg = await exportToSvg(
-      testElements,
-      { ...getDefaultAppState(), exportEmbedScene: true },
-      {},
-    );
+    const svg = await exportScene({
+      type: "svg",
+      data: {
+        elements: testElements,
+        appState: getDefaultAppState(),
+        files: {},
+      },
+      config: { embedScene: true },
+    });
     const svgText = svg.outerHTML;
 
     expect(svgText).toMatchSnapshot(`svg-embdedded scene export output`);
@@ -194,7 +258,7 @@ describe("export", () => {
         angle: normalizeAngle(315),
       }),
     ];
-    const appState = { ...getDefaultAppState(), exportBackground: false };
+    const appState = getDefaultAppState();
     const files = {
       file_A: {
         id: "file_A" as FileId,
@@ -205,7 +269,15 @@ describe("export", () => {
       },
     } as const;
 
-    const svg = await exportToSvg(elements, appState, files);
+    const svg = await exportScene({
+      type: "svg",
+      data: {
+        elements,
+        appState,
+        files,
+      },
+      config: { canvasBackgroundColor: false },
+    });
 
     const svgText = svg.outerHTML;
 

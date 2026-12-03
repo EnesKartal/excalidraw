@@ -1,4 +1,3 @@
-import { exportToCanvas } from "@excalidraw/utils/export";
 import React, { useEffect, useRef, useState } from "react";
 
 import {
@@ -26,6 +25,7 @@ import { useCopyStatus } from "../hooks/useCopiedIndicator";
 
 import { t } from "../i18n";
 import { isSomeElementSelected } from "../scene";
+import { exportScene, getExportConfigFromAppState } from "../scene/export";
 
 import { copyIcon, downloadIcon, helpIcon } from "./icons";
 import { Dialog } from "./Dialog";
@@ -38,6 +38,7 @@ import "./ImageExportDialog.scss";
 
 import type { ActionManager } from "../actions/manager";
 
+import type { FontResolvers } from "../fonts";
 import type { AppClassProperties, BinaryFiles, UIAppState } from "../types";
 
 export const ErrorCanvasPreview = () => {
@@ -60,6 +61,7 @@ type ImageExportModalProps = {
   onExportImage: AppClassProperties["onExportImage"];
   name: string;
   exportWithDarkMode: boolean;
+  fontResolvers: FontResolvers;
 };
 
 const ImageExportModal = ({
@@ -70,6 +72,7 @@ const ImageExportModal = ({
   onExportImage,
   name,
   exportWithDarkMode,
+  fontResolvers,
 }: ImageExportModalProps) => {
   const hasSelection = isSomeElementSelected(
     elementsSnapshot,
@@ -127,20 +130,26 @@ const ImageExportModal = ({
       return requestId !== previewRenderRequestIdRef.current;
     };
 
-    exportToCanvas({
-      elements: exportedElements,
-      appState: {
-        ...appStateSnapshot,
-        name: projectName,
-        exportBackground: exportWithBackground,
-        exportWithDarkMode,
-        exportScale,
-        exportEmbedScene: embedScene,
+    exportScene({
+      type: "canvas",
+      data: {
+        elements: exportedElements,
+        appState: appStateSnapshot,
+        files,
       },
-      files,
-      exportPadding: DEFAULT_EXPORT_PADDING,
-      maxWidthOrHeight: Math.max(maxWidth, maxHeight),
-      exportingFrame,
+      config: {
+        ...getExportConfigFromAppState({
+          ...appStateSnapshot,
+          exportBackground: exportWithBackground,
+          exportWithDarkMode,
+          // the preview fits `maxWidthOrHeight`
+          exportScale: 1,
+        }),
+        padding: DEFAULT_EXPORT_PADDING,
+        maxWidthOrHeight: Math.max(maxWidth, maxHeight),
+        exportingFrame,
+        fontResolvers,
+      },
     })
       .then(async (canvas) => {
         if (isStaleRequest()) {
@@ -187,6 +196,7 @@ const ImageExportModal = ({
     exportWithDarkMode,
     exportScale,
     embedScene,
+    fontResolvers,
   ]);
 
   return (
@@ -392,6 +402,7 @@ export const ImageExportDialog = ({
   onExportImage,
   onCloseRequest,
   name,
+  fontResolvers,
 }: {
   appState: UIAppState;
   elements: readonly NonDeletedExcalidrawElement[];
@@ -400,6 +411,7 @@ export const ImageExportDialog = ({
   onExportImage: AppClassProperties["onExportImage"];
   onCloseRequest: () => void;
   name: string;
+  fontResolvers: FontResolvers;
 }) => {
   // we need to take a snapshot so that the exported state can't be modified
   // while the dialog is open
@@ -420,6 +432,7 @@ export const ImageExportDialog = ({
         onExportImage={onExportImage}
         name={name}
         exportWithDarkMode={appState.exportWithDarkMode}
+        fontResolvers={fontResolvers}
       />
     </Dialog>
   );

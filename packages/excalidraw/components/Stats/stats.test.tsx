@@ -18,7 +18,7 @@ import type {
   NonDeletedExcalidrawElement,
 } from "@excalidraw/element/types";
 
-import { Excalidraw, getCommonBounds } from "../..";
+import { Excalidraw, getCommonBounds } from "../../index";
 import { actionGroup } from "../../actions";
 import { t } from "../../i18n";
 import * as StaticScene from "../../renderer/staticScene";
@@ -26,11 +26,11 @@ import { API } from "../../tests/helpers/api";
 import { Keyboard, Pointer, UI } from "../../tests/helpers/ui";
 import { getTextEditor, updateTextEditor } from "../../tests/queries/dom";
 import {
-  GlobalTestState,
   mockBoundingClientRect,
   render,
   restoreOriginalGetBoundingClientRect,
 } from "../../tests/test-utils";
+import { GlobalTestState } from "../../tests/testState";
 
 import { getStepSizedValue } from "./utils";
 
@@ -239,6 +239,24 @@ describe("stats for a generic element", () => {
     UI.updateInput(input, "88.98766");
     expect(input.value).toBe("88.99");
     expect(rectangle.width).toBe(88.99);
+  });
+
+  it("should reject non-finite values", () => {
+    const rectangle = h.elements[0];
+
+    const input = UI.queryStatsProperty("W")?.querySelector(
+      ".drag-input",
+    ) as HTMLInputElement;
+    expect(input).toBeDefined();
+
+    UI.updateInput(input, "100");
+    expect(rectangle.width).toBe(100);
+
+    for (const garbage of ["Infinity", "-Infinity", "1e999"]) {
+      UI.updateInput(input, garbage);
+      expect(rectangle.width).toBe(100);
+      expect(input.value).toBe("100");
+    }
   });
 
   it("should update input x and y when angle is changed", () => {
